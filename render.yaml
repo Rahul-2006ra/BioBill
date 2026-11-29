@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: bolbill
+    runtime: node
+    buildCommand: cd frontend && npm install && npm run build && cd ../backend && npm install
+    startCommand: cd backend && npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: SERVE_FRONTEND
+        value: "true"
+      - key: GEMINI_MODEL
+        value: gemini-3.1-flash-lite
+      - key: GEMINI_TIMEOUT_MS
+        value: "25000"
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: DEMO_ACCESS_USER
+        sync: false
+      - key: DEMO_ACCESS_PASSWORD
+        sync: false

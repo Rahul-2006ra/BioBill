@@ -1,0 +1,15 @@
+# Dependencies & build outputs
+node_modules/
+dist/
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+*-service-account*.json
+
+# Logs
+*.log
+
+# Local demo data store
+backend/src/data/store.json
