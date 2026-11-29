@@ -4,6 +4,7 @@ import Sidebar from './Sidebar'
 import TopBar from './TopBar'
 import { useApp } from '../../context/AppContext'
 import NotificationToast from '../common/NotificationToast'
+import DemoAuthModal from '../common/DemoAuthModal'
 
 export default function AppLayout() {
   const { sidebarOpen, setSidebarOpen } = useApp()
@@ -25,6 +26,7 @@ export default function AppLayout() {
         </main>
       </div>
       <NotificationToast />
+      <DemoAuthModal />
     </div>
   )
 }

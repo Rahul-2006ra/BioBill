@@ -19,15 +19,17 @@ cd backend && npm start
 ```
 
 ### Option B: Split Deployment (Vercel Frontend + Render/Railway Backend)
-1. **Backend (Render / Railway):**
+1. **Backend (Render — `https://biobill.onrender.com`):**
    - Build: `cd backend && npm install`
    - Start: `cd backend && npm start`
-   - Set `ALLOWED_ORIGINS=https://your-app.vercel.app`
+   - Set `ALLOWED_ORIGINS=https://your-vercel-domain.vercel.app` (comma-separated if multiple)
 2. **Frontend (Vercel):**
    - Root Directory: `frontend`
-   - Build: `npm install && npm run build`
+   - Install Command: `npm install`
+   - Build Command: `npm run build`
    - Output Directory: `dist`
-   - Set `VITE_API_BASE_URL=https://your-backend.onrender.com/api`
+   - `frontend/vercel.json` handles SPA rewrites (`/(.*) -> /index.html`).
+   - Set `VITE_API_BASE_URL=https://biobill.onrender.com` (normalized automatically to `https://biobill.onrender.com/api`).
 
 ---
 

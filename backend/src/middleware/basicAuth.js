@@ -7,7 +7,7 @@ function safeEqual(a, b) {
 }
 
 export function basicAuth(req, res, next) {
-  if (req.path === '/health') {
+  if (req.path === '/health' || req.method === 'OPTIONS') {
     return next()
   }
 
