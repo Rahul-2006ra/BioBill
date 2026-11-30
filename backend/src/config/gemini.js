@@ -297,3 +297,33 @@ ${transcript}`
     return { result: null, model, errorReason: 'invalid_json' }
   }
 }
+
+export async function transcribeAudio(audioBase64, mimeType = 'audio/webm', language = 'en') {
+  const { response, model, errorReason } = await generateWithFallback((m) =>
+    ai.models.generateContent({
+      model: m,
+      contents: [
+        {
+          inlineData: {
+            data: audioBase64,
+            mimeType,
+          },
+        },
+        {
+          text: `Transcribe this spoken audio accurately into text. The speaker's selected language is "${language}" (may include Indian English, Hindi, Hinglish, or regional Indian languages). Return ONLY the plain spoken transcript text with no quotes, labels, or commentary. If no speech is audible, return an empty string.`,
+        },
+      ],
+      config: { temperature: 0, maxOutputTokens: 256 },
+    })
+  )
+
+  if (errorReason || !response) {
+    return { transcript: '', model: null, errorReason: errorReason || 'api_error' }
+  }
+
+  return {
+    transcript: (response.text || '').trim(),
+    model,
+    errorReason: null,
+  }
+}

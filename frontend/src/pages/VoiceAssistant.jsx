@@ -44,6 +44,7 @@ export default function VoiceAssistant() {
   const { language, addNotification } = useApp()
 
   const [isRecording, setIsRecording] = useState(false)
+  const [recordingMode, setRecordingMode] = useState('speech')
   const [isProcessing, setIsProcessing] = useState(false)
   const [transcript, setTranscript] = useState('')
   const [manualInput, setManualInput] = useState('')
@@ -54,6 +55,10 @@ export default function VoiceAssistant() {
   const [aiHealth, setAiHealth] = useState(null)
 
   const recognitionRef = useRef(null)
+  const mediaRecorderRef = useRef(null)
+  const mediaStreamRef = useRef(null)
+  const audioChunksRef = useRef([])
+  const useAudioFallbackRef = useRef(false)
   const transcriptRef = useRef('')
   const confidenceRef = useRef(null)
   const hadRecognitionErrorRef = useRef(false)
@@ -109,7 +114,7 @@ export default function VoiceAssistant() {
     }
   }, [])
 
-  // Cleanup active recognition on unmount
+  // Cleanup active recognition and microphone streams on unmount
   useEffect(() => {
     return () => {
       try {
@@ -117,6 +122,15 @@ export default function VoiceAssistant() {
       } catch {
         // ignore abort errors on unmount
       }
+      try {
+        if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+          mediaRecorderRef.current.stop()
+        }
+      } catch {
+        // ignore recorder stop errors on unmount
+      }
+      const tracks = mediaStreamRef.current?.getTracks() || []
+      tracks.forEach((t) => t.stop())
     }
   }, [])
 
@@ -178,43 +192,7 @@ export default function VoiceAssistant() {
         })
 
         const payload = res.data?.data || {}
-        const assistantText =
-          payload.response || 'Got it! I have processed your request.'
-
-        if (payload.aiMode === 'gemini') {
-          setAiHealth((prev) => ({
-            ...prev,
-            configured: true,
-            connected: true,
-            model: payload.aiModel || prev?.model || 'gemini-2.5-flash',
-            status: 'connected',
-            lastError: null,
-          }))
-        } else if (payload.aiMode === 'local-parser') {
-          setAiHealth((prev) => ({
-            ...prev,
-            connected: false,
-            status: payload.fallbackReason || prev?.status || 'fallback',
-            lastError: payload.fallbackReason || prev?.lastError || null,
-          }))
-        }
-
-        appendMessage({
-          role: 'assistant',
-          text: assistantText,
-          language: payload.language || language,
-          intent: payload.intent,
-          aiMode: payload.aiMode,
-          aiModel: payload.aiModel || null,
-          fallbackReason: payload.fallbackReason || null,
-          needsClarification: Boolean(payload.needsClarification),
-          followUpSuggestions: payload.followUpSuggestions || [],
-          proposedAction: payload.proposedAction || null,
-        })
-
-        if (payload.proposedAction?.type === 'confirm_payment') {
-          setPendingPayment(payload.proposedAction)
-        }
+        applyAssistantPayload(payload)
       } catch (err) {
         const fallbackMsg =
           err?.message ||
@@ -233,20 +211,186 @@ export default function VoiceAssistant() {
     [isProcessing, stopSpeaking, appendMessage, language, messages, addNotification],
   )
 
-  const startRecording = useCallback(() => {
-    const SpeechRecognition =
-      window.SpeechRecognition || window.webkitSpeechRecognition
-    if (!SpeechRecognition) {
+  const applyAssistantPayload = useCallback(
+    (payload) => {
+      const assistantText =
+        payload.response || 'Got it! I have processed your request.'
+
+      if (payload.aiMode === 'gemini') {
+        setAiHealth((prev) => ({
+          ...prev,
+          configured: true,
+          connected: true,
+          model: payload.aiModel || prev?.model || 'gemini-3.1-flash-lite',
+          status: 'connected',
+          lastError: null,
+        }))
+      } else if (payload.aiMode === 'local-parser') {
+        setAiHealth((prev) => ({
+          ...prev,
+          connected: false,
+          status: payload.fallbackReason || prev?.status || 'fallback',
+          lastError: payload.fallbackReason || prev?.lastError || null,
+        }))
+      }
+
+      appendMessage({
+        role: 'assistant',
+        text: assistantText,
+        language: payload.language || language,
+        intent: payload.intent,
+        aiMode: payload.aiMode,
+        aiModel: payload.aiModel || null,
+        fallbackReason: payload.fallbackReason || null,
+        needsClarification: Boolean(payload.needsClarification),
+        followUpSuggestions: payload.followUpSuggestions || [],
+        proposedAction: payload.proposedAction || null,
+      })
+
+      if (payload.proposedAction?.type === 'confirm_payment') {
+        setPendingPayment(payload.proposedAction)
+      }
+    },
+    [appendMessage, language],
+  )
+
+  const submitAudioBlob = useCallback(
+    async (blob, mimeType) => {
+      if (!blob || blob.size < 500) {
+        setVoiceError({
+          code: 'empty-speech',
+          message: 'No speech was detected. Please tap Retry and speak clearly.',
+        })
+        return
+      }
+
+      setIsProcessing(true)
+      setVoiceError(null)
+      try {
+        const audioBase64 = await new Promise((resolve, reject) => {
+          const reader = new FileReader()
+          reader.onloadend = () => {
+            const res = String(reader.result || '')
+            const idx = res.indexOf(',')
+            resolve(idx >= 0 ? res.slice(idx + 1) : res)
+          }
+          reader.onerror = () => reject(new Error('Could not read recorded audio'))
+          reader.readAsDataURL(blob)
+        })
+
+        const historyPayload = messages.slice(-8).map((m) => ({
+          role: m.role,
+          text: m.text,
+          intent: m.intent || null,
+        }))
+
+        const res = await voiceApi.transcribe({
+          audioBase64,
+          mimeType,
+          language,
+          conversationHistory: historyPayload,
+        })
+
+        const payload = res.data?.data || {}
+        const spokenText = (payload.transcript || '').trim()
+        if (!spokenText) {
+          setVoiceError({
+            code: 'empty-speech',
+            message: 'Could not hear any words clearly. Please speak again or type below.',
+          })
+          return
+        }
+
+        setTranscript(spokenText)
+        appendMessage({
+          role: 'user',
+          text: spokenText,
+          language,
+        })
+        applyAssistantPayload(payload)
+      } catch (err) {
+        const msg = err?.message || 'Could not process audio recording. Please type your command below.'
+        setVoiceError({ code: 'audio-transcribe-failed', message: msg })
+        addNotification({ type: 'error', message: msg })
+      } finally {
+        setIsProcessing(false)
+      }
+    },
+    [messages, language, appendMessage, applyAssistantPayload, addNotification],
+  )
+
+  const startAudioRecorder = useCallback(async () => {
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
       setVoiceError({
         code: 'unsupported',
-        message:
-          'Voice recognition is not supported in this browser — use the text input below.',
+        message: 'Direct microphone recording is not supported in this browser — please type your command below.',
       })
       return
     }
 
     stopSpeaking()
     setVoiceError(null)
+    setTranscript('')
+    audioChunksRef.current = []
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      mediaStreamRef.current = stream
+      const preferredMime = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
+        ? 'audio/webm;codecs=opus'
+        : MediaRecorder.isTypeSupported('audio/webm')
+          ? 'audio/webm'
+          : ''
+
+      const recorder = preferredMime
+        ? new MediaRecorder(stream, { mimeType: preferredMime })
+        : new MediaRecorder(stream)
+
+      recorder.ondataavailable = (e) => {
+        if (e.data && e.data.size > 0) {
+          audioChunksRef.current.push(e.data)
+        }
+      }
+
+      recorder.onstop = () => {
+        setIsRecording(false)
+        const tracks = mediaStreamRef.current?.getTracks() || []
+        tracks.forEach((t) => t.stop())
+        mediaStreamRef.current = null
+
+        const mime = recorder.mimeType || 'audio/webm'
+        const blob = new Blob(audioChunksRef.current, { type: mime })
+        audioChunksRef.current = []
+        submitAudioBlob(blob, mime)
+      }
+
+      mediaRecorderRef.current = recorder
+      setRecordingMode('audio')
+      recorder.start()
+      setIsRecording(true)
+    } catch (err) {
+      setIsRecording(false)
+      const isDenied = err?.name === 'NotAllowedError' || err?.name === 'PermissionDeniedError'
+      setVoiceError({
+        code: isDenied ? 'not-allowed' : 'audio-capture',
+        message: isDenied
+          ? 'Microphone permission was denied. Allow microphone access in your browser settings and click Retry.'
+          : 'Could not access microphone. Check your audio device or use the text input below.',
+      })
+    }
+  }, [stopSpeaking, submitAudioBlob])
+
+  const startRecording = useCallback(() => {
+    const SpeechRecognition =
+      window.SpeechRecognition || window.webkitSpeechRecognition
+    if (!SpeechRecognition || useAudioFallbackRef.current) {
+      startAudioRecorder()
+      return
+    }
+
+    stopSpeaking()
+    setVoiceError(null)
+    setRecordingMode('speech')
     transcriptRef.current = ''
     confidenceRef.current = null
     hadRecognitionErrorRef.current = false
@@ -305,6 +449,16 @@ export default function VoiceAssistant() {
       hadRecognitionErrorRef.current = true
       setIsRecording(false)
       const code = event.error || 'unknown'
+      if (code === 'network') {
+        useAudioFallbackRef.current = true
+        addNotification({
+          type: 'info',
+          message: 'Browser speech service unavailable — switched to direct Gemini audio recording.',
+        })
+        startAudioRecorder()
+        return
+      }
+
       let message = `Voice recognition error (${code}). Please try again.`
       if (code === 'not-allowed' || code === 'service-not-allowed') {
         message =
@@ -313,8 +467,6 @@ export default function VoiceAssistant() {
         message = 'No speech was detected. Tap Retry and speak clearly into your microphone.'
       } else if (code === 'audio-capture') {
         message = 'No microphone was found. Check your audio input device or use text input below.'
-      } else if (code === 'network') {
-        message = 'Network error during speech recognition. Check your connection and retry.'
       }
       setVoiceError({ code, message })
     }
@@ -330,16 +482,28 @@ export default function VoiceAssistant() {
         message: 'Could not start microphone. Please retry or use the text input below.',
       })
     }
-  }, [speechCode, stopSpeaking, handleSubmit])
+  }, [speechCode, stopSpeaking, handleSubmit, startAudioRecorder, addNotification])
 
   const stopRecording = useCallback(() => {
+    if (recordingMode === 'audio') {
+      try {
+        if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+          mediaRecorderRef.current.stop()
+        }
+      } catch {
+        // ignore if already stopped
+      }
+      setIsRecording(false)
+      return
+    }
+
     try {
       recognitionRef.current?.stop()
     } catch {
       // ignore if already stopped
     }
     setIsRecording(false)
-  }, [])
+  }, [recordingMode])
 
   const handleMicClick = () => {
     if (isRecording) {

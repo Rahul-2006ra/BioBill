@@ -81,6 +81,7 @@ export const paymentsApi = {
 // ─── Voice API ───────────────────────────────────────────────────────────────
 export const voiceApi = {
   processCommand: (data) => api.post('/voice/process', data),
+  transcribe: (data) => api.post('/voice/transcribe', data, { timeout: 35000 }),
   getLanguages: () => api.get('/voice/languages'),
   getHealth: () => api.get('/voice/health'),
 }
