@@ -35,7 +35,7 @@ function SettingRow({ icon: Icon, title, description, children, iconColor = 'tex
 }
 
 export default function Settings() {
-  const { language, setLanguage, addNotification } = useApp()
+  const { language, setLanguage, addNotification, darkMode, toggleDarkMode } = useApp()
   const [notificationsEnabled, setNotificationsEnabled] = useState(true)
   const [monthlyBudget, setMonthlyBudget] = useState('20000')
   const [budgetError, setBudgetError] = useState('')
@@ -257,13 +257,28 @@ export default function Settings() {
           </SettingSection>
 
           <SettingSection title="Appearance">
-            <SettingRow icon={Moon} title="Dark Mode" description="Coming soon" iconColor="text-violet-600" iconBg="bg-violet-50">
+            <SettingRow
+              icon={Moon}
+              title="Dark Mode"
+              description="Switch between light and dark theme"
+              iconColor="text-violet-600"
+              iconBg="bg-violet-50"
+            >
               <button
                 type="button"
-                disabled
-                className="w-11 h-6 rounded-full bg-gray-200 relative opacity-50 cursor-not-allowed"
+                onClick={toggleDarkMode}
+                className={clsx(
+                  'w-11 h-6 rounded-full transition-colors relative',
+                  darkMode ? 'bg-brand-600' : 'bg-gray-200'
+                )}
+                aria-label="Toggle dark mode"
               >
-                <span className="absolute top-0.5 left-0.5 w-5 h-5 bg-white rounded-full shadow" />
+                <span
+                  className={clsx(
+                    'absolute top-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform',
+                    darkMode ? 'left-5' : 'left-0.5'
+                  )}
+                />
               </button>
             </SettingRow>
           </SettingSection>

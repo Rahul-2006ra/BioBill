@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useCallback } from 'react'
+import { createContext, useContext, useState, useCallback, useEffect } from 'react'
 
 // ─── Supported Indian languages ───────────────────────────────────────────────
 export const SUPPORTED_LANGUAGES = [
@@ -20,6 +20,24 @@ export function AppProvider({ children }) {
   const [language, setLanguage] = useState('en')
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [notifications, setNotifications] = useState([])
+  const [darkMode, setDarkMode] = useState(() => {
+    try {
+      return localStorage.getItem('bolbill_dark_mode') === 'true'
+    } catch {
+      return false
+    }
+  })
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', darkMode)
+    try {
+      localStorage.setItem('bolbill_dark_mode', String(darkMode))
+    } catch {
+      // ignore storage errors
+    }
+  }, [darkMode])
+
+  const toggleDarkMode = useCallback(() => setDarkMode((v) => !v), [])
 
   // Add a notification; auto-dismiss after `duration` ms (default 5 s)
   const addNotification = useCallback(
@@ -57,6 +75,10 @@ export function AppProvider({ children }) {
         notifications,
         addNotification,
         removeNotification,
+        // Theme
+        darkMode,
+        setDarkMode,
+        toggleDarkMode,
       }}
     >
       {children}

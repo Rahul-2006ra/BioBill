@@ -1,6 +1,6 @@
 import React from 'react'
 import { useLocation } from 'react-router-dom'
-import { Menu, Bell, Search } from 'lucide-react'
+import { Menu, Bell, Search, Sun, Moon } from 'lucide-react'
 import { useApp } from '../../context/AppContext'
 
 const pageTitles = {
@@ -14,7 +14,7 @@ const pageTitles = {
 }
 
 export default function TopBar() {
-  const { setSidebarOpen } = useApp()
+  const { setSidebarOpen, darkMode, toggleDarkMode } = useApp()
   const location = useLocation()
   const title = pageTitles[location.pathname] || 'BolBill'
 
@@ -35,6 +35,15 @@ export default function TopBar() {
           className="bg-transparent text-sm text-gray-700 placeholder-gray-400 outline-none flex-1 w-full"
         />
       </div>
+      <button
+        type="button"
+        onClick={toggleDarkMode}
+        className="p-2 rounded-lg hover:bg-gray-100 text-gray-500 transition-colors"
+        title={darkMode ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+        aria-label={darkMode ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+      >
+        {darkMode ? <Sun className="w-5 h-5 text-amber-400" /> : <Moon className="w-5 h-5" />}
+      </button>
       <button className="relative p-2 rounded-lg hover:bg-gray-100 text-gray-500">
         <Bell className="w-5 h-5" />
         <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-red-500 rounded-full border-2 border-white" />
