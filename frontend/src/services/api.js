@@ -1,22 +1,9 @@
 import axios from 'axios'
 
-const BASIC_AUTH_STORAGE_KEY = 'bolbill_basic_auth'
-
 export function resolveApiBaseUrl() {
   const raw = (import.meta.env.VITE_API_BASE_URL || '').trim().replace(/\/+$/, '')
   if (!raw) return '/api'
   return raw.endsWith('/api') ? raw : `${raw}/api`
-}
-
-export function setDemoBasicAuth(username, password) {
-  const bytes = new TextEncoder().encode(`${username}:${password}`)
-  let binary = ''
-  bytes.forEach((b) => { binary += String.fromCharCode(b) })
-  sessionStorage.setItem(BASIC_AUTH_STORAGE_KEY, btoa(binary))
-}
-
-export function clearDemoBasicAuth() {
-  sessionStorage.removeItem(BASIC_AUTH_STORAGE_KEY)
 }
 
 // ─── Axios instance ──────────────────────────────────────────────────────────
@@ -31,14 +18,9 @@ const api = axios.create({
 // ─── Request interceptor ─────────────────────────────────────────────────────
 api.interceptors.request.use(
   (config) => {
-    const basicToken = sessionStorage.getItem(BASIC_AUTH_STORAGE_KEY)
-    if (basicToken) {
-      config.headers.Authorization = `Basic ${basicToken}`
-    } else {
-      const token = localStorage.getItem('bolbill_token')
-      if (token) {
-        config.headers.Authorization = `Bearer ${token}`
-      }
+    const token = localStorage.getItem('bolbill_token')
+    if (token) {
+      config.headers.Authorization = `Bearer ${token}`
     }
     return config
   },
@@ -49,10 +31,6 @@ api.interceptors.request.use(
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error.response?.status === 401 && typeof window !== 'undefined') {
-      clearDemoBasicAuth()
-      window.dispatchEvent(new CustomEvent('bolbill:auth-required'))
-    }
     const message =
       error.response?.data?.error?.message ||
       error.response?.data?.message ||

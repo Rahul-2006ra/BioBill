@@ -10,7 +10,6 @@ import { initFirebase, getFirebaseStatus } from './config/firebase.js'
 import { initGemini, getGeminiStatus } from './config/gemini.js'
 import { getStorageMode, getStorageLabel } from './services/dataStore.js'
 import { defaultLimiter } from './middleware/rateLimiter.js'
-import { basicAuth } from './middleware/basicAuth.js'
 import { errorHandler, notFound } from './middleware/errorHandler.js'
 import billsRouter from './routes/bills.js'
 import expensesRouter from './routes/expenses.js'
@@ -51,7 +50,6 @@ app.use(cors({
   allowedHeaders: ['Content-Type', 'Authorization'],
 }))
 app.use(morgan('dev'))
-app.use(basicAuth)
 app.use(express.json({ limit: '1mb' }))
 app.use(defaultLimiter)
 
